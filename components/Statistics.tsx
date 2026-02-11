@@ -118,11 +118,14 @@ export default function Statistics({ payments, members }: Props) {
                             height={36}
                             formatter={(value, entry) => {
                                 const data = entry.payload as { value: number };
-                                return `${value}: ¥${data.value.toLocaleString()}`;
+                                return (
+                                    <span style={{ color: '#fff' }}>
+                                        {value}: ¥{data.value.toLocaleString()}
+                                    </span>
+                                );
                             }}
                             wrapperStyle={{
                                 fontSize: '12px',
-                                color: '#fff',
                             }}
                             iconType="circle"
                         />
