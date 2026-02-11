@@ -2,9 +2,6 @@
 
 import { Payment, Member } from '@/types'
 import {
-    PieChart,
-    Pie,
-    Cell,
     BarChart,
     Bar,
     XAxis,
@@ -56,12 +53,16 @@ export default function Statistics({ payments, members }: Props) {
         })
     })
 
-    const pieData = members
+    // ランキング用データ（支払総額の多い順）
+    const rankingData = members
         .map((m) => ({
+            id: m.id,
             name: m.name,
-            value: memberStats[m.id]?.total || 0,
+            total: memberStats[m.id]?.total || 0,
+            count: memberStats[m.id]?.count || 0,
         }))
-        .filter((d) => d.value > 0)
+        .filter((d) => d.total > 0)
+        .sort((a, b) => b.total - a.total)
 
     const barData = members
         .map((m) => ({
@@ -79,58 +80,70 @@ export default function Statistics({ payments, members }: Props) {
                 統計
             </h3>
 
-            {/* 円グラフ */}
+            {/* ランキング形式 */}
             <div className="bg-gray-800/40 border border-gray-700/30 rounded-xl p-4">
-                <p className="text-sm text-gray-400 mb-3 font-medium">メンバー別支払総額</p>
-                <ResponsiveContainer width="100%" height={280}>
-                    <PieChart>
-                        <Pie
-                            data={pieData}
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={50}
-                            outerRadius={80}
-                            paddingAngle={3}
-                            dataKey="value"
-                            label={false}
-                        >
-                            {pieData.map((_, index) => (
-                                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                            ))}
-                        </Pie>
-                        <Tooltip
-                            formatter={(value) => `¥${Number(value).toLocaleString()}`}
-                            contentStyle={{
-                                backgroundColor: '#1f2937',
-                                border: '1px solid #374151',
-                                borderRadius: '12px',
-                                color: '#fff',
-                            }}
-                            itemStyle={{
-                                color: '#fff',
-                            }}
-                            labelStyle={{
-                                color: '#fff',
-                            }}
-                        />
-                        <Legend
-                            verticalAlign="bottom"
-                            height={36}
-                            formatter={(value, entry) => {
-                                const data = entry.payload as { value: number };
-                                return (
-                                    <span style={{ color: '#fff' }}>
-                                        {value}: ¥{data.value.toLocaleString()}
-                                    </span>
-                                );
-                            }}
-                            wrapperStyle={{
-                                fontSize: '12px',
-                            }}
-                            iconType="circle"
-                        />
-                    </PieChart>
-                </ResponsiveContainer>
+                <p className="text-sm text-gray-400 mb-4 font-medium">メンバー別支払総額</p>
+                <div className="space-y-3">
+                    {rankingData.map((member, index) => {
+                        const memberIndex = members.findIndex(m => m.id === member.id)
+                        const color = COLORS[memberIndex % COLORS.length]
+                        const isFirst = index === 0
+                        const isSecond = index === 1
+                        const isThird = index === 2
+
+                        return (
+                            <div
+                                key={member.id}
+                                className={`flex items-center gap-3 p-3 rounded-xl transition-all ${isFirst
+                                        ? 'bg-gradient-to-r from-yellow-500/20 to-yellow-600/10 border border-yellow-500/30'
+                                        : isSecond
+                                            ? 'bg-gradient-to-r from-gray-400/20 to-gray-500/10 border border-gray-400/30'
+                                            : isThird
+                                                ? 'bg-gradient-to-r from-orange-700/20 to-orange-800/10 border border-orange-700/30'
+                                                : 'bg-gray-700/30 border border-gray-600/20'
+                                    }`}
+                            >
+                                {/* 順位 */}
+                                <div className="flex-shrink-0 w-8 h-8 flex items-center justify-center">
+                                    {isFirst ? (
+                                        <span className="text-2xl">🥇</span>
+                                    ) : isSecond ? (
+                                        <span className="text-2xl">🥈</span>
+                                    ) : isThird ? (
+                                        <span className="text-2xl">🥉</span>
+                                    ) : (
+                                        <span className="text-gray-400 font-bold text-sm">
+                                            {index + 1}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* カラーインジケーター */}
+                                <div
+                                    className="w-1 h-8 rounded-full flex-shrink-0"
+                                    style={{ backgroundColor: color }}
+                                />
+
+                                {/* 名前 */}
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-white font-medium truncate">
+                                        {member.name}
+                                    </p>
+                                    <p className="text-xs text-gray-400">
+                                        {member.count}回の支払い
+                                    </p>
+                                </div>
+
+                                {/* 金額 */}
+                                <div className="flex-shrink-0 text-right">
+                                    <p className="text-white font-bold text-lg">
+                                        ¥{member.total.toLocaleString()}
+                                    </p>
+                                </div>
+                            </div>
+                        )
+                    })}
+                </div>
             </div>
 
             {/* 棒グラフ */}
