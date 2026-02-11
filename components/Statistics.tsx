@@ -82,18 +82,17 @@ export default function Statistics({ payments, members }: Props) {
             {/* 円グラフ */}
             <div className="bg-gray-800/40 border border-gray-700/30 rounded-xl p-4">
                 <p className="text-sm text-gray-400 mb-3 font-medium">メンバー別支払総額</p>
-                <ResponsiveContainer width="100%" height={250}>
+                <ResponsiveContainer width="100%" height={280}>
                     <PieChart>
                         <Pie
                             data={pieData}
                             cx="50%"
                             cy="50%"
                             innerRadius={50}
-                            outerRadius={90}
+                            outerRadius={80}
                             paddingAngle={3}
                             dataKey="value"
-                            label={({ name, value }) => `${name}: ¥${value.toLocaleString()}`}
-                            labelLine={false}
+                            label={false}
                         >
                             {pieData.map((_, index) => (
                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -107,6 +106,25 @@ export default function Statistics({ payments, members }: Props) {
                                 borderRadius: '12px',
                                 color: '#fff',
                             }}
+                            itemStyle={{
+                                color: '#fff',
+                            }}
+                            labelStyle={{
+                                color: '#fff',
+                            }}
+                        />
+                        <Legend
+                            verticalAlign="bottom"
+                            height={36}
+                            formatter={(value, entry) => {
+                                const data = entry.payload as { value: number };
+                                return `${value}: ¥${data.value.toLocaleString()}`;
+                            }}
+                            wrapperStyle={{
+                                fontSize: '12px',
+                                color: '#fff',
+                            }}
+                            iconType="circle"
                         />
                     </PieChart>
                 </ResponsiveContainer>
@@ -124,6 +142,12 @@ export default function Statistics({ payments, members }: Props) {
                                 backgroundColor: '#1f2937',
                                 border: '1px solid #374151',
                                 borderRadius: '12px',
+                                color: '#fff',
+                            }}
+                            itemStyle={{
+                                color: '#fff',
+                            }}
+                            labelStyle={{
                                 color: '#fff',
                             }}
                         />
