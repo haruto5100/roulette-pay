@@ -8,6 +8,7 @@ import DataManagement from '@/components/DataManagement'
 import EventCard from '@/components/EventCard'
 import Loading from '@/components/Loading'
 import NameSheet from '@/components/NameSheet'
+import ThemePicker from '@/components/ThemePicker'
 import AppHeader from '@/components/ui/AppHeader'
 import { useFeedback } from '@/components/ui/Feedback'
 import Icon from '@/components/ui/Icon'
@@ -20,7 +21,7 @@ export default function HomePage() {
   const router = useRouter()
   const store = useStore()
   const { notify, confirm } = useFeedback()
-  const [sheet, setSheet] = useState<'create' | 'backup' | null>(null)
+  const [sheet, setSheet] = useState<'create' | 'settings' | null>(null)
   const closeSheet = () => setSheet(null)
 
   if (!store) return <Loading />
@@ -53,8 +54,8 @@ export default function HomePage() {
         title="Roulette Pay"
         subtitle="ルーレットで支払いを決定"
         action={
-          <button aria-label="データのバックアップ" onClick={() => setSheet('backup')} className="btn-icon">
-            <Icon name="backup" className="h-5 w-5" />
+          <button aria-label="設定" onClick={() => setSheet('settings')} className="btn-icon">
+            <Icon name="settings" className="h-5 w-5" />
           </button>
         }
       />
@@ -94,8 +95,10 @@ export default function HomePage() {
           onClose={closeSheet}
         />
       )}
-      {sheet === 'backup' && (
-        <Sheet title="データのバックアップ" onClose={closeSheet}>
+      {sheet === 'settings' && (
+        <Sheet title="設定" onClose={closeSheet}>
+          <ThemePicker />
+          <hr className="my-6 border-white/15" />
           <DataManagement events={events} onDone={closeSheet} />
         </Sheet>
       )}

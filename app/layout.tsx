@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import ServiceWorker from "@/components/ServiceWorker";
+import ThemeSync from "@/components/ThemeSync";
 import FeedbackProvider from "@/components/ui/Feedback";
+import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -36,11 +38,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja">
+    // 配色は描画前のスクリプトで付けるため、サーバーの出力とは異なる
+    <html lang="ja" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body
         className={`${geistSans.variable} antialiased`}
       >
         <FeedbackProvider>{children}</FeedbackProvider>
+        <ThemeSync />
         <ServiceWorker />
       </body>
     </html>

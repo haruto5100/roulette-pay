@@ -48,7 +48,8 @@ export default function DataManagement({ events, onDone }: Props) {
     }
 
     return (
-        <div className="space-y-4">
+        <section aria-labelledby="backup" className="space-y-4">
+            <h3 id="backup" className="font-semibold">データのバックアップ</h3>
             <p className="text-sm leading-relaxed text-white/80">
                 データはこの端末のブラウザにだけ保存されています。機種変更や故障に備えて、ファイルに書き出しておけます。
             </p>
@@ -72,6 +73,6 @@ export default function DataManagement({ events, onDone }: Props) {
                     if (file) void handleImport(file)
                 }}
             />
-        </div>
+        </section>
     )
 }

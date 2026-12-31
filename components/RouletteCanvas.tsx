@@ -14,7 +14,7 @@ type Props = {
     onResult: (member: Member) => void
 }
 
-const GAP_COLOR = 'rgba(13, 11, 36, 0.75)'
+const GAP_COLOR = 'rgba(0, 0, 0, 0.6)'
 
 // 幅に収まらない名前は、末尾を…で省略する
 function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
@@ -163,7 +163,7 @@ export default function RouletteCanvas({
             {/* 中心の軸 */}
             <div
                 aria-hidden="true"
-                className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70 bg-gradient-to-br from-white to-violet-300 shadow-lg"
+                className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70 bg-gradient-to-br from-white to-[color:var(--accent)] shadow-lg"
             />
             {/* 当たりを示す針 */}
             <svg
@@ -172,7 +172,7 @@ export default function RouletteCanvas({
                 className="absolute -top-3 left-1/2 h-11 w-9 -translate-x-1/2 drop-shadow-[0_3px_5px_rgba(0,0,0,0.5)]"
             >
                 <path d="M16 38L5 17a12.5 12.5 0 1122 0z" fill="#fff" />
-                <circle cx="16" cy="12" r="5" fill="#7c3aed" />
+                <circle cx="16" cy="12" r="5" fill="var(--primary-from)" />
             </svg>
         </div>
     )

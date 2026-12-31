@@ -61,7 +61,7 @@ export default function Statistics({ event }: { event: EventGroup }) {
                             <div className="mt-1.5 flex items-center gap-3">
                                 <div aria-hidden="true" className="h-2 flex-1 rounded-r bg-white/10">
                                     <div
-                                        className="h-full rounded-r bg-[#9085e9] transition-[width] duration-300"
+                                        className="h-full rounded-r bg-[color:var(--accent)] transition-[width] duration-300"
                                         style={{ width: `${(row[view] / max) * 100}%` }}
                                     />
                                 </div>

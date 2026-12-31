@@ -10,7 +10,7 @@ const PATHS = {
     members: 'M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 10a3 3 0 100-6 3 3 0 000 6M21 19v-1a4 4 0 00-3-3.87M15.5 4.13a3 3 0 010 5.74',
     ranking: 'M5 20v-7M12 20V5M19 20v-10',
     wheel: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 14a2 2 0 100-4 2 2 0 000 4zM12 3v7M12 14v7M3 12h7M14 12h7',
-    backup: 'M12 4v11M8 11l4 4 4-4M5 20h14',
+    settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 10a3 3 0 100-6 3 3 0 000 6zM8 20a3 3 0 100-6 3 3 0 000 6z',
 }
 
 export type IconName = keyof typeof PATHS
