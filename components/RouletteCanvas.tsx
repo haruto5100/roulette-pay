@@ -1,7 +1,8 @@
 'use client'
 
-import { useRef, useEffect, useState, useCallback } from 'react'
+import { useRef, useEffect, useCallback } from 'react'
 import { Member } from '@/types'
+import { memberColor } from '@/lib/colors'
 import { getWinnerIndex } from '@/lib/roulette'
 
 type Props = {
@@ -9,35 +10,21 @@ type Props = {
     onResult: (member: Member) => void
     spinning: boolean
     onSpinEnd: () => void
+    durationMs: number        // 回転にかける時間
     slicesPerMember?: number  // 1人あたりの分割数（デフォルト1）
 }
-
-const COLORS = [
-    '#8b5cf6',
-    '#06b6d4',
-    '#f59e0b',
-    '#ef4444',
-    '#10b981',
-    '#ec4899',
-    '#6366f1',
-    '#f97316',
-    '#14b8a6',
-    '#a855f7',
-]
 
 export default function RouletteCanvas({
     members,
     onResult,
     spinning,
     onSpinEnd,
+    durationMs,
     slicesPerMember = 1,
 }: Props) {
     const canvasRef = useRef<HTMLCanvasElement>(null)
-    const [rotation, setRotation] = useState(0)
-    const animationRef = useRef<number | null>(null)
-    const startTimeRef = useRef<number>(0)
-    const totalRotationRef = useRef<number>(0)
-    const baseRotationRef = useRef<number>(0)
+    const rotationRef = useRef(0)
+    const skipRef = useRef(false)
 
     const draw = useCallback(
         (currentRotation: number) => {
@@ -48,11 +35,15 @@ export default function RouletteCanvas({
 
             const dpr = window.devicePixelRatio || 1
             const displaySize = Math.min(canvas.parentElement?.clientWidth || 320, 360)
-            canvas.style.width = `${displaySize}px`
-            canvas.style.height = `${displaySize}px`
-            canvas.width = displaySize * dpr
-            canvas.height = displaySize * dpr
-            ctx.scale(dpr, dpr)
+            const pixelSize = Math.round(displaySize * dpr)
+            // サイズの再設定は重いので、変わったときだけ行う
+            if (canvas.width !== pixelSize) {
+                canvas.style.width = `${displaySize}px`
+                canvas.style.height = `${displaySize}px`
+                canvas.width = pixelSize
+                canvas.height = pixelSize
+            }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
             const cx = displaySize / 2
             const cy = displaySize / 2
@@ -88,7 +79,7 @@ export default function RouletteCanvas({
                 ctx.moveTo(cx, cy)
                 ctx.arc(cx, cy, radius, startAngle, endAngle)
                 ctx.closePath()
-                ctx.fillStyle = COLORS[memberIndex % COLORS.length]
+                ctx.fillStyle = memberColor(memberIndex)
                 ctx.fill()
                 ctx.strokeStyle = 'rgba(0,0,0,0.3)'
                 ctx.lineWidth = 2
@@ -151,57 +142,65 @@ export default function RouletteCanvas({
     useEffect(() => {
         if (!spinning) return
 
-        const DURATION = 20000 // 20 seconds
-        const TOTAL_ROTATION = Math.PI * 16 + Math.random() * Math.PI * 12 // 8-14 full rotations
-
-        startTimeRef.current = performance.now()
-        totalRotationRef.current = TOTAL_ROTATION
-        baseRotationRef.current = rotation
+        // 6回転ぶんの幅で一様に選ぶため、どの位置にも等しい確率で止まる
+        const totalRotation = Math.PI * 16 + Math.random() * Math.PI * 12 // 8〜14回転
+        const baseRotation = rotationRef.current
+        const startTime = performance.now()
+        let frame = 0
+        skipRef.current = false
 
         const animate = (now: number) => {
-            const elapsed = now - startTimeRef.current
-            const progress = Math.min(elapsed / DURATION, 1)
+            const progress = skipRef.current
+                ? 1
+                : Math.min(Math.max((now - startTime) / durationMs, 0), 1)
 
             // Ease out quint — last few seconds get very slow
             const eased = 1 - Math.pow(1 - progress, 5)
-            const currentRotation =
-                baseRotationRef.current + totalRotationRef.current * eased
-
-            setRotation(currentRotation)
-            draw(currentRotation)
+            rotationRef.current = baseRotation + totalRotation * eased
+            draw(rotationRef.current)
 
             if (progress < 1) {
-                animationRef.current = requestAnimationFrame(animate)
+                frame = requestAnimationFrame(animate)
             } else {
                 onResult(
-                    members[getWinnerIndex(currentRotation, members.length, slicesPerMember)]
+                    members[getWinnerIndex(rotationRef.current, members.length, slicesPerMember)]
                 )
                 onSpinEnd()
             }
         }
 
-        animationRef.current = requestAnimationFrame(animate)
-
-        return () => {
-            if (animationRef.current) {
-                cancelAnimationFrame(animationRef.current)
-            }
-        }
+        frame = requestAnimationFrame(animate)
+        return () => cancelAnimationFrame(frame)
+        // 回転中に条件が変わっても、始めたときの内容で最後まで回す
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [spinning])
 
-    // Initial draw
+    // 初回と、画面サイズや表示内容が変わったときの描画
     useEffect(() => {
-        draw(rotation)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [members, slicesPerMember])
+        const redraw = () => draw(rotationRef.current)
+        redraw()
+        window.addEventListener('resize', redraw)
+        return () => window.removeEventListener('resize', redraw)
+    }, [draw])
 
     return (
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-4">
             <canvas
                 ref={canvasRef}
+                role="img"
+                aria-label={`${members.map((m) => m.name).join('、')}のルーレット`}
                 className="max-w-full"
             />
+            {spinning && (
+                <button
+                    onClick={() => {
+                        skipRef.current = true
+                    }}
+                    className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 active:scale-95"
+                >
+                    スキップして結果を見る
+                </button>
+            )}
         </div>
     )
 }

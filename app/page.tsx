@@ -1,38 +1,25 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { EventGroup } from '@/types'
 import {
-  Backup,
   addEvent,
   deleteBackups,
   deleteEvent,
-  listBackups,
-  loadEvents,
   saveFailureMessage,
-  subscribeEvents,
 } from '@/lib/storage'
+import { useStore } from '@/lib/useStore'
 import { isSubmitEnter } from '@/lib/keyboard'
 import { v4 as uuidv4 } from 'uuid'
 import BackupNotice from '@/components/BackupNotice'
+import DataManagement from '@/components/DataManagement'
 import EventCard from '@/components/EventCard'
+import Loading from '@/components/Loading'
 
 export default function HomePage() {
-  const [events, setEvents] = useState<EventGroup[]>([])
-  const [backups, setBackups] = useState<Backup[]>([])
+  const store = useStore()
   const [showForm, setShowForm] = useState(false)
   const [newName, setNewName] = useState('')
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    const refresh = () => {
-      setEvents(loadEvents())
-      setBackups(listBackups())
-    }
-    setMounted(true)
-    refresh()
-    return subscribeEvents(refresh)
-  }, [])
 
   const handleCreate = () => {
     const name = newName.trim()
@@ -50,7 +37,6 @@ export default function HomePage() {
       alert(saveFailureMessage(result.reason))
       return
     }
-    setEvents(loadEvents())
     setNewName('')
     setShowForm(false)
   }
@@ -58,22 +44,15 @@ export default function HomePage() {
   const handleDelete = (id: string) => {
     const result = deleteEvent(id)
     if (!result.ok) alert(saveFailureMessage(result.reason))
-    setEvents(loadEvents())
   }
 
   const handleDeleteBackups = () => {
     if (!confirm('退避したデータを完全に削除しますか？元に戻せません。')) return
-    deleteBackups(backups)
-    setBackups(listBackups())
+    if (store) deleteBackups(store.backups)
   }
 
-  if (!mounted) {
-    return (
-      <div className="min-h-screen bg-gray-950 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
+  if (!store) return <Loading />
+  const { events, backups } = store
 
   return (
     <div className="min-h-screen bg-gray-950">
@@ -109,6 +88,7 @@ export default function HomePage() {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => isSubmitEnter(e) && handleCreate()}
+              aria-label="会の名前"
               placeholder="会の名前（例: 忘年会）"
               autoFocus
               className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
@@ -163,6 +143,8 @@ export default function HomePage() {
             ))}
           </div>
         )}
+
+        <DataManagement events={events} />
       </div>
     </div>
   )

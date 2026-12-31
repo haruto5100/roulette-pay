@@ -41,3 +41,21 @@ export function addPayment(event: EventGroup, payment: Payment, payers: Member[]
 export function removePayment(event: EventGroup, paymentId: string): EventGroup {
     return { ...event, payments: event.payments.filter((p) => p.id !== paymentId) }
 }
+
+// 金額・メモ・日付などを差し替える。並び順は変えない。
+export function updatePayment(event: EventGroup, payment: Payment): EventGroup {
+    return { ...event, payments: event.payments.map((p) => (p.id === payment.id ? payment : p)) }
+}
+
+// 外したメンバーとも重複させない（同名での復帰先が曖昧になるため）
+export function isNameTaken(members: Member[], name: string, exceptId: string): boolean {
+    return members.some((m) => m.id !== exceptId && m.name === name)
+}
+
+export function renameMember(event: EventGroup, memberId: string, name: string): EventGroup {
+    if (isNameTaken(event.members, name, memberId)) return event
+    return {
+        ...event,
+        members: event.members.map((m) => (m.id === memberId ? { ...m, name } : m)),
+    }
+}

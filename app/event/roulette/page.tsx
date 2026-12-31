@@ -1,24 +1,46 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { Suspense, useMemo, useState, useEffect } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Member, Payment } from '@/types'
 import { addPayment } from '@/lib/event'
 import { confirmPayer } from '@/lib/roulette'
-import { getEvent, saveFailureMessage, updateEvent } from '@/lib/storage'
+import { eventPath } from '@/lib/routes'
+import { saveFailureMessage, updateEvent } from '@/lib/storage'
+import { useStore } from '@/lib/useStore'
+import Loading from '@/components/Loading'
 import RouletteCanvas from '@/components/RouletteCanvas'
 import PaymentForm from '@/components/PaymentForm'
 import Link from 'next/link'
 
-export default function RoulettePage() {
-    const params = useParams()
-    const router = useRouter()
-    const eventId = params.id as string
+const SPIN_OPTIONS = [
+    { label: '短い', seconds: 5 },
+    { label: '普通', seconds: 10 },
+    { label: '長い', seconds: 20 },
+]
 
-    const [members, setMembers] = useState<Member[]>([])
-    const [eventName, setEventName] = useState('')
+export default function RoulettePage() {
+    return (
+        <Suspense fallback={<Loading />}>
+            <Roulette />
+        </Suspense>
+    )
+}
+
+function Roulette() {
+    const router = useRouter()
+    const eventId = useSearchParams().get('id') ?? ''
+    const store = useStore()
+    const event = store?.events.find((e) => e.id === eventId)
+
+    // 回し始めたら、別の画面で変更があっても参加者を固定する
+    const [players, setPlayers] = useState<Member[] | null>(null)
+    const members = useMemo(
+        () => players ?? event?.members.filter((m) => !m.archived) ?? [],
+        [players, event]
+    )
     const [spinning, setSpinning] = useState(false)
-    const [mounted, setMounted] = useState(false)
+    const [spinSeconds, setSpinSeconds] = useState(20)
 
     // 支払人数設定（デフォルト1人 = 全額支払い）
     const [payerCount, setPayerCount] = useState(1)
@@ -36,21 +58,10 @@ export default function RoulettePage() {
     const [allSpinsDone, setAllSpinsDone] = useState(false)
     const [showPaymentForm, setShowPaymentForm] = useState(false)
 
-    const loadData = useCallback(() => {
-        const ev = getEvent(eventId)
-        const activeMembers = ev?.members.filter((m) => !m.archived) ?? []
-        if (!ev || activeMembers.length < 2) {
-            router.push(`/event/${eventId}`)
-            return
-        }
-        setMembers(activeMembers)
-        setEventName(ev.name)
-    }, [eventId, router])
-
+    const unavailable = store !== null && members.length < 2
     useEffect(() => {
-        setMounted(true)
-        loadData()
-    }, [loadData])
+        if (unavailable) router.replace(eventPath(eventId))
+    }, [unavailable, eventId, router])
 
     const handleStartRoulette = () => {
         setPayerCountError('')
@@ -65,6 +76,7 @@ export default function RoulettePage() {
         }
 
         // リセットして1回目のスピン開始
+        setPlayers(members)
         setSelectedPayers([])
         setLatestResult(null)
         setAllSpinsDone(false)
@@ -121,10 +133,11 @@ export default function RoulettePage() {
         setSelectedPayers([])
         setCurrentRound(0)
         setLatestResult(null)
-        router.push(`/event/${eventId}`)
+        router.push(eventPath(eventId))
     }
 
     const handleReset = () => {
+        setPlayers(null)
         setSelectedPayers([])
         setCurrentRound(0)
         setLatestResult(null)
@@ -134,18 +147,15 @@ export default function RoulettePage() {
     }
 
     // ルーレットに表示するメンバー（既に選ばれた人を除外 — payerCount > 1 の場合）
-    const availableMembers =
-        payerCount > 1
-            ? members.filter((m) => !selectedPayers.some((s) => s.id === m.id))
-            : members
+    const availableMembers = useMemo(
+        () =>
+            payerCount > 1
+                ? members.filter((m) => !selectedPayers.some((s) => s.id === m.id))
+                : members,
+        [members, payerCount, selectedPayers]
+    )
 
-    if (!mounted || members.length === 0) {
-        return (
-            <div className="min-h-screen bg-gray-950 flex items-center justify-center">
-                <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-            </div>
-        )
-    }
+    if (members.length < 2) return <Loading />
 
     return (
         <div className="min-h-screen bg-gray-950">
@@ -153,16 +163,17 @@ export default function RoulettePage() {
             <div className="sticky top-0 z-40 bg-gray-950/80 backdrop-blur-xl border-b border-gray-800/50">
                 <div className="max-w-lg mx-auto px-4 py-4 flex items-center gap-3">
                     <Link
-                        href={`/event/${eventId}`}
+                        href={eventPath(eventId)}
+                        aria-label="会に戻る"
                         className="text-gray-400 hover:text-white transition-colors p-1"
                     >
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg aria-hidden="true" className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                         </svg>
                     </Link>
                     <div>
                         <h1 className="text-lg font-bold text-white">🎰 ルーレット</h1>
-                        <p className="text-xs text-gray-500">{eventName}</p>
+                        <p className="text-xs text-gray-500">{event?.name}</p>
                     </div>
                 </div>
             </div>
@@ -181,6 +192,7 @@ export default function RoulettePage() {
                             </p>
                             <div className="flex items-center gap-3">
                                 <button
+                                    aria-label="支払人数を減らす"
                                     onClick={() => setPayerCount(Math.max(1, payerCount - 1))}
                                     className="w-12 h-12 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold text-xl transition-all active:scale-95 flex items-center justify-center"
                                 >
@@ -191,6 +203,7 @@ export default function RoulettePage() {
                                     inputMode="numeric"
                                     min={1}
                                     max={members.length}
+                                    aria-label="支払人数"
                                     value={payerCount}
                                     onChange={(e) => {
                                         const v = parseInt(e.target.value, 10)
@@ -199,6 +212,7 @@ export default function RoulettePage() {
                                     className="w-20 bg-gray-800/60 border border-gray-700/50 rounded-xl px-3 py-3 text-white text-2xl font-bold text-center focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
                                 />
                                 <button
+                                    aria-label="支払人数を増やす"
                                     onClick={() =>
                                         setPayerCount(Math.min(members.length, payerCount + 1))
                                     }
@@ -221,7 +235,8 @@ export default function RoulettePage() {
                                 </p>
                                 <div className="flex items-center gap-3">
                                     <button
-                                        onClick={() => setSlicesPerMember(Math.max(1, slicesPerMember - 1))}
+                                        aria-label="分割数を減らす"
+                                    onClick={() => setSlicesPerMember(Math.max(1, slicesPerMember - 1))}
                                         className="w-12 h-12 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold text-xl transition-all active:scale-95 flex items-center justify-center"
                                     >
                                         −
@@ -231,7 +246,8 @@ export default function RoulettePage() {
                                         inputMode="numeric"
                                         min={1}
                                         max={5}
-                                        value={slicesPerMember}
+                                        aria-label="1人あたりの分割数"
+                                    value={slicesPerMember}
                                         onChange={(e) => {
                                             const v = parseInt(e.target.value, 10)
                                             if (!isNaN(v) && v >= 1 && v <= 5) setSlicesPerMember(v)
@@ -239,7 +255,8 @@ export default function RoulettePage() {
                                         className="w-20 bg-gray-800/60 border border-gray-700/50 rounded-xl px-3 py-3 text-white text-2xl font-bold text-center focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
                                     />
                                     <button
-                                        onClick={() => setSlicesPerMember(Math.min(5, slicesPerMember + 1))}
+                                        aria-label="分割数を増やす"
+                                    onClick={() => setSlicesPerMember(Math.min(5, slicesPerMember + 1))}
                                         className="w-12 h-12 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold text-xl transition-all active:scale-95 flex items-center justify-center"
                                     >
                                         +
@@ -253,8 +270,30 @@ export default function RoulettePage() {
                                 </p>
                             </div>
 
+                            {/* 回転時間 */}
+                            <div role="group" aria-labelledby="spin-time" className="border-t border-gray-700/50 pt-4">
+                                <h3 id="spin-time" className="text-white font-semibold flex items-center gap-2 mb-3">
+                                    <span className="text-xl">⏱️</span> 回転時間
+                                </h3>
+                                <div className="flex gap-2">
+                                    {SPIN_OPTIONS.map(({ label, seconds }) => (
+                                        <button
+                                            key={seconds}
+                                            aria-pressed={spinSeconds === seconds}
+                                            onClick={() => setSpinSeconds(seconds)}
+                                            className={`flex-1 py-2.5 rounded-xl text-sm font-medium transition-all active:scale-95 ${spinSeconds === seconds
+                                                ? 'bg-purple-600 text-white'
+                                                : 'bg-gray-700 hover:bg-gray-600 text-gray-300'
+                                                }`}
+                                        >
+                                            {label}（{seconds}秒）
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
                             {payerCountError && (
-                                <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3">
+                                <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl p-3">
                                     <p className="text-red-400 text-sm">{payerCountError}</p>
                                 </div>
                             )}
@@ -315,6 +354,7 @@ export default function RoulettePage() {
                                 spinning={spinning}
                                 onSpinEnd={handleSpinEnd}
                                 slicesPerMember={slicesPerMember}
+                                durationMs={spinSeconds * 1000}
                             />
                         )}
 
@@ -330,7 +370,7 @@ export default function RoulettePage() {
 
                         {/* 結果表示 */}
                         {latestResult && !spinning && (
-                            <div className="bg-gradient-to-br from-purple-900/50 to-indigo-900/50 border border-purple-500/30 rounded-2xl p-6 text-center space-y-4 animate-in">
+                            <div role="status" className="bg-gradient-to-br from-purple-900/50 to-indigo-900/50 border border-purple-500/30 rounded-2xl p-6 text-center space-y-4 animate-in">
                                 <div className="text-4xl mb-2">🎉</div>
                                 <h2 className="text-2xl font-bold text-white">
                                     {latestResult.name}

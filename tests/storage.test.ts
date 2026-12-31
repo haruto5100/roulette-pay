@@ -4,8 +4,11 @@ import {
     deleteBackups,
     deleteEvent,
     getEvent,
+    getSnapshot,
+    importEvents,
     listBackups,
     loadEvents,
+    subscribeEvents,
     updateEvent,
 } from '@/lib/storage'
 import { EventGroup } from '@/types'
@@ -38,7 +41,7 @@ let storage: FakeStorage
 
 beforeEach(() => {
     storage = new FakeStorage()
-    vi.stubGlobal('window', {})
+    vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} })
     vi.stubGlobal('localStorage', storage)
 })
 
@@ -112,5 +115,35 @@ describe('保存の失敗', () => {
         expect(updateEvent('e1', (e) => ({ ...e, name: 'x' }))).toEqual(failed)
         expect(deleteEvent('e1')).toEqual(failed)
         expect(loadEvents()).toEqual([makeEvent('e1')])
+    })
+})
+
+describe('画面への反映', () => {
+    it('変更がなければ同じスナップショットを返す', () => {
+        addEvent(makeEvent('e1'))
+        const before = getSnapshot()
+        expect(getSnapshot()).toBe(before)
+        addEvent(makeEvent('e2'))
+        expect(getSnapshot()).not.toBe(before)
+        expect(getSnapshot().events).toHaveLength(2)
+    })
+
+    it('保存に成功したときだけ通知し、解除後は通知しない', () => {
+        const onChange = vi.fn()
+        const unsubscribe = subscribeEvents(onChange)
+        addEvent(makeEvent('e1'))
+        expect(onChange).toHaveBeenCalledTimes(1)
+        storage.full = true
+        addEvent(makeEvent('e2'))
+        storage.full = false
+        unsubscribe()
+        addEvent(makeEvent('e3'))
+        expect(onChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('読み込んだ会を今のデータに加える', () => {
+        addEvent(makeEvent('e1'))
+        expect(importEvents([makeEvent('e1'), makeEvent('e2')]).ok).toBe(true)
+        expect(loadEvents().map((e) => e.id)).toEqual(['e1', 'e2'])
     })
 })

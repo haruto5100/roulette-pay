@@ -1,4 +1,6 @@
 import { EventGroup } from '@/types'
+import { mergeEvents } from '@/lib/backup'
+import { isEventGroup } from '@/lib/validation'
 
 const STORAGE_KEY = 'roulette-pay-data'
 const BACKUP_PREFIX = `${STORAGE_KEY}-backup-`
@@ -7,40 +9,10 @@ export type SaveFailure = 'not-found' | 'save-failed'
 export type SaveResult<T> = { ok: true; value: T } | { ok: false; reason: SaveFailure }
 
 export type Backup = { key: string; raw: string }
+export type StoreSnapshot = { events: EventGroup[]; backups: Backup[] }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-    return typeof v === 'object' && v !== null
-}
-
-function isMember(v: unknown): boolean {
-    return isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string'
-}
-
-function isPayment(v: unknown): boolean {
-    return (
-        isRecord(v) &&
-        typeof v.id === 'string' &&
-        typeof v.totalAmount === 'number' &&
-        typeof v.memo === 'string' &&
-        typeof v.date === 'string' &&
-        Array.isArray(v.shares) &&
-        v.shares.every(
-            (s) => isRecord(s) && typeof s.memberId === 'string' && typeof s.amount === 'number'
-        )
-    )
-}
-
-function isEventGroup(v: unknown): v is EventGroup {
-    return (
-        isRecord(v) &&
-        typeof v.id === 'string' &&
-        typeof v.name === 'string' &&
-        Array.isArray(v.members) &&
-        v.members.every(isMember) &&
-        Array.isArray(v.payments) &&
-        v.payments.every(isPayment)
-    )
-}
+const listeners = new Set<() => void>()
+const notify = () => listeners.forEach((listener) => listener())
 
 function parseEvents(raw: string): { events: EventGroup[]; damaged: boolean } {
     try {
@@ -91,10 +63,11 @@ export function getEvent(id: string): EventGroup | undefined {
 function mutate(change: (events: EventGroup[]) => EventGroup[]): boolean {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(change(readEvents())))
-        return true
     } catch {
         return false
     }
+    notify()
+    return true
 }
 
 export function addEvent(event: EventGroup): SaveResult<EventGroup> {
@@ -125,19 +98,48 @@ export function deleteEvent(id: string): SaveResult<null> {
         : { ok: false, reason: 'save-failed' }
 }
 
+export function importEvents(incoming: EventGroup[]): SaveResult<null> {
+    return mutate((events) => mergeEvents(events, incoming))
+        ? { ok: true, value: null }
+        : { ok: false, reason: 'save-failed' }
+}
+
 export function saveFailureMessage(reason: SaveFailure): string {
     return reason === 'not-found'
         ? 'この会は見つかりませんでした。別の画面で削除された可能性があります。'
         : '保存できませんでした。端末の空き容量やブラウザの設定を確認してください。'
 }
 
-// 別のタブでの変更を受け取る。戻り値を呼ぶと解除する。
-export function subscribeEvents(onChange: () => void): () => void {
-    const handler = (e: StorageEvent) => {
-        if (e.key === STORAGE_KEY || e.key === null) onChange()
+let cached: { key: string; snapshot: StoreSnapshot } | null = null
+
+// 内容が変わらない限り同じオブジェクトを返す（useSyncExternalStoreの要件）
+export function getSnapshot(): StoreSnapshot {
+    let raw: string | null = null
+    try {
+        raw = localStorage.getItem(STORAGE_KEY)
+    } catch {
+        // 読めない環境では空として扱う
     }
+    const backups = listBackups()
+    const key = JSON.stringify([raw, backups.map((b) => b.key)])
+    if (cached?.key !== key) {
+        cached = { key, snapshot: { events: raw === null ? [] : parseEvents(raw).events, backups } }
+    }
+    return cached.snapshot
+}
+
+// この画面と別のタブの変更を受け取る。戻り値を呼ぶと解除する。
+export function subscribeEvents(onChange: () => void): () => void {
+    loadEvents() // 壊れたデータがあれば、ここで退避する
+    const handler = (e: StorageEvent) => {
+        if (e.key === null || e.key.startsWith(STORAGE_KEY)) onChange()
+    }
+    listeners.add(onChange)
     window.addEventListener('storage', handler)
-    return () => window.removeEventListener('storage', handler)
+    return () => {
+        listeners.delete(onChange)
+        window.removeEventListener('storage', handler)
+    }
 }
 
 export function listBackups(): Backup[] {
@@ -154,4 +156,5 @@ export function listBackups(): Backup[] {
 
 export function deleteBackups(backups: Backup[]): void {
     backups.forEach(({ key }) => localStorage.removeItem(key))
+    notify()
 }
