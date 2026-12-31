@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react'
 import { Member } from '@/types'
+import { getWinnerIndex } from '@/lib/roulette'
 
 type Props = {
     members: Member[]
@@ -172,31 +173,9 @@ export default function RouletteCanvas({
             if (progress < 1) {
                 animationRef.current = requestAnimationFrame(animate)
             } else {
-                // Determine result
-                // 針は上部（0度の位置）を指している
-                // ルーレットは時計回りに回転している
-                // currentRotationは累積回転角度
-
-                const totalSlices = members.length * slicesPerMember
-                const sliceAngle = (Math.PI * 2) / totalSlices
-
-                // 正規化された回転角度（0〜2π）
-                const normalizedRotation = ((currentRotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
-
-                // 針の位置は上部（-π/2 または 3π/2の位置）
-                // ルーレットの最初のスライスは3時の位置（0度）から始まる
-                // 針が指しているスライスを計算
-                // 針の角度 = 3π/2（上部）
-                // ルーレットが回転した分を引く
-                const pointerAngle = (Math.PI * 1.5 - normalizedRotation + Math.PI * 2) % (Math.PI * 2)
-
-                // どのスライスを指しているか
-                const selectedSliceIndex = Math.floor(pointerAngle / sliceAngle) % totalSlices
-
-                // 交互配置なので、スライスインデックス % メンバー数 = メンバーインデックス
-                const selectedMemberIndex = selectedSliceIndex % members.length
-
-                onResult(members[selectedMemberIndex])
+                onResult(
+                    members[getWinnerIndex(currentRotation, members.length, slicesPerMember)]
+                )
                 onSpinEnd()
             }
         }

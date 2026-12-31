@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { Member, Payment, PaymentShare } from '@/types'
-import { calculateShares } from '@/lib/calculation'
+import { calculateShares, parseAmount } from '@/lib/calculation'
+import { toLocalDateString } from '@/lib/date'
 import { v4 as uuidv4 } from 'uuid'
 
 type Props = {
@@ -25,14 +26,9 @@ export default function PaymentForm({
     const handleSave = () => {
         setError('')
 
-        const numAmount = parseInt(amount, 10)
-        if (!amount || isNaN(numAmount) || numAmount <= 0) {
+        const numAmount = parseAmount(amount)
+        if (numAmount === null) {
             setError('正しい金額を入力してください（1円以上の整数）')
-            return
-        }
-
-        if (!Number.isInteger(numAmount)) {
-            setError('金額は整数で入力してください')
             return
         }
 
@@ -46,7 +42,7 @@ export default function PaymentForm({
             id: uuidv4(),
             totalAmount: numAmount,
             memo: memo.trim(),
-            date: new Date().toISOString().split('T')[0],
+            date: toLocalDateString(new Date()),
             shares,
         }
 

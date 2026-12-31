@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Member, Payment } from '@/types'
-import { getEvent, updateEvent } from '@/lib/storage'
+import { addPayment } from '@/lib/event'
+import { confirmPayer } from '@/lib/roulette'
+import { getEvent, saveFailureMessage, updateEvent } from '@/lib/storage'
 import RouletteCanvas from '@/components/RouletteCanvas'
 import PaymentForm from '@/components/PaymentForm'
 import Link from 'next/link'
@@ -36,11 +38,12 @@ export default function RoulettePage() {
 
     const loadData = useCallback(() => {
         const ev = getEvent(eventId)
-        if (!ev || ev.members.length < 2) {
+        const activeMembers = ev?.members.filter((m) => !m.archived) ?? []
+        if (!ev || activeMembers.length < 2) {
             router.push(`/event/${eventId}`)
             return
         }
-        setMembers(ev.members)
+        setMembers(activeMembers)
         setEventName(ev.name)
     }, [eventId, router])
 
@@ -82,7 +85,7 @@ export default function RoulettePage() {
     const handleConfirmResult = () => {
         if (!latestResult) return
 
-        const newPayers = [...selectedPayers, latestResult]
+        const newPayers = confirmPayer(members, selectedPayers, latestResult, payerCount)
         setSelectedPayers(newPayers)
 
         if (newPayers.length >= payerCount) {
@@ -104,14 +107,13 @@ export default function RoulettePage() {
     }
 
     const handleSavePayment = (payment: Payment) => {
-        const ev = getEvent(eventId)
-        if (!ev) return
-
-        const updated = {
-            ...ev,
-            payments: [...ev.payments, payment],
+        const result = updateEvent(eventId, (latest) =>
+            addPayment(latest, payment, selectedPayers)
+        )
+        if (!result.ok) {
+            alert(saveFailureMessage(result.reason))
+            return
         }
-        updateEvent(updated)
 
         // リセット
         setShowPaymentForm(false)

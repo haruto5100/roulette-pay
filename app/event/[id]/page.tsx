@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { EventGroup } from '@/types'
-import { getEvent, updateEvent } from '@/lib/storage'
+import { addMember, removeMember, removePayment } from '@/lib/event'
+import { getEvent, saveFailureMessage, subscribeEvents, updateEvent } from '@/lib/storage'
+import { v4 as uuidv4 } from 'uuid'
 import MemberList from '@/components/MemberList'
 import PaymentList from '@/components/PaymentList'
 import Statistics from '@/components/Statistics'
@@ -31,23 +33,28 @@ export default function EventDetailPage() {
     useEffect(() => {
         setMounted(true)
         loadEvent()
+        return subscribeEvents(loadEvent)
     }, [loadEvent])
 
-    const handleUpdateMembers = (members: EventGroup['members']) => {
-        if (!event) return
-        const updated = { ...event, members }
-        updateEvent(updated)
-        setEvent(updated)
+    const applyChange = (change: (latest: EventGroup) => EventGroup): boolean => {
+        const result = updateEvent(eventId, change)
+        if (!result.ok) {
+            alert(saveFailureMessage(result.reason))
+            return false
+        }
+        setEvent(result.value)
+        return true
+    }
+
+    const handleAddMember = (name: string) =>
+        applyChange((latest) => addMember(latest, { id: uuidv4(), name }))
+
+    const handleRemoveMember = (memberId: string) => {
+        applyChange((latest) => removeMember(latest, memberId))
     }
 
     const handleDeletePayment = (paymentId: string) => {
-        if (!event) return
-        const updated = {
-            ...event,
-            payments: event.payments.filter((p) => p.id !== paymentId),
-        }
-        updateEvent(updated)
-        setEvent(updated)
+        applyChange((latest) => removePayment(latest, paymentId))
     }
 
     if (!mounted || !event) {
@@ -57,6 +64,8 @@ export default function EventDetailPage() {
             </div>
         )
     }
+
+    const activeMemberCount = event.members.filter((m) => !m.archived).length
 
     const tabs: { key: TabType; label: string; icon: string }[] = [
         { key: 'members', label: 'メンバー', icon: '👥' },
@@ -83,10 +92,10 @@ export default function EventDetailPage() {
                                 {event.name}
                             </h1>
                             <p className="text-xs text-gray-500">
-                                {event.members.length}人 · {event.payments.length}回の支払い
+                                {activeMemberCount}人 · {event.payments.length}回の支払い
                             </p>
                         </div>
-                        {event.members.length >= 2 && (
+                        {activeMemberCount >= 2 && (
                             <Link
                                 href={`/event/${eventId}/roulette`}
                                 className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 active:scale-95 shadow-lg shadow-purple-500/25 flex items-center gap-1.5"
@@ -119,7 +128,9 @@ export default function EventDetailPage() {
                 {activeTab === 'members' && (
                     <MemberList
                         members={event.members}
-                        onUpdate={handleUpdateMembers}
+                        payments={event.payments}
+                        onAdd={handleAddMember}
+                        onRemove={handleRemoveMember}
                     />
                 )}
                 {activeTab === 'payments' && (

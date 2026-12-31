@@ -1,30 +1,36 @@
 'use client'
 
 import { useState } from 'react'
-import { Member } from '@/types'
-import { v4 as uuidv4 } from 'uuid'
+import { Member, Payment } from '@/types'
+import { isSubmitEnter } from '@/lib/keyboard'
+import { hasPaymentHistory } from '@/lib/event'
 
 type Props = {
     members: Member[]
-    onUpdate: (members: Member[]) => void
+    payments: Payment[]
+    onAdd: (name: string) => boolean // 保存できたらtrue
+    onRemove: (memberId: string) => void
 }
 
-export default function MemberList({ members, onUpdate }: Props) {
+export default function MemberList({ members, payments, onAdd, onRemove }: Props) {
+    const activeMembers = members.filter((m) => !m.archived)
     const [newName, setNewName] = useState('')
 
     const handleAdd = () => {
         const name = newName.trim()
         if (!name) return
-        if (members.some((m) => m.name === name)) {
+        if (activeMembers.some((m) => m.name === name)) {
             alert('同じ名前のメンバーが既に存在します')
             return
         }
-        onUpdate([...members, { id: uuidv4(), name }])
-        setNewName('')
+        if (onAdd(name)) setNewName('')
     }
 
-    const handleRemove = (id: string) => {
-        onUpdate(members.filter((m) => m.id !== id))
+    const handleRemove = (member: Member) => {
+        const message = hasPaymentHistory({ payments }, member.id)
+            ? `「${member.name}」をメンバーから外しますか？\n支払い履歴と統計は残ります。同じ名前で追加すると元に戻せます。`
+            : `「${member.name}」を削除しますか？`
+        if (confirm(message)) onRemove(member.id)
     }
 
     return (
@@ -33,7 +39,7 @@ export default function MemberList({ members, onUpdate }: Props) {
                 <svg className="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
-                メンバー ({members.length}人)
+                メンバー ({activeMembers.length}人)
             </h3>
 
             <div className="flex gap-2">
@@ -41,7 +47,7 @@ export default function MemberList({ members, onUpdate }: Props) {
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+                    onKeyDown={(e) => isSubmitEnter(e) && handleAdd()}
                     placeholder="名前を入力"
                     className="flex-1 bg-gray-800/60 border border-gray-700/50 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
                 />
@@ -54,14 +60,15 @@ export default function MemberList({ members, onUpdate }: Props) {
             </div>
 
             <div className="space-y-2">
-                {members.map((member) => (
+                {activeMembers.map((member) => (
                     <div
                         key={member.id}
                         className="flex items-center justify-between bg-gray-800/40 border border-gray-700/30 rounded-xl px-4 py-3 group"
                     >
                         <span className="text-white font-medium">{member.name}</span>
                         <button
-                            onClick={() => handleRemove(member.id)}
+                            aria-label={`「${member.name}」を外す`}
+                            onClick={() => handleRemove(member)}
                             className="text-gray-500 hover:text-red-400 transition-colors p-1"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

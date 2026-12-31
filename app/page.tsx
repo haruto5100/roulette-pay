@@ -2,19 +2,36 @@
 
 import { useState, useEffect } from 'react'
 import { EventGroup } from '@/types'
-import { loadEvents, saveEvents, deleteEvent } from '@/lib/storage'
+import {
+  Backup,
+  addEvent,
+  deleteBackups,
+  deleteEvent,
+  listBackups,
+  loadEvents,
+  saveFailureMessage,
+  subscribeEvents,
+} from '@/lib/storage'
+import { isSubmitEnter } from '@/lib/keyboard'
 import { v4 as uuidv4 } from 'uuid'
+import BackupNotice from '@/components/BackupNotice'
 import EventCard from '@/components/EventCard'
 
 export default function HomePage() {
   const [events, setEvents] = useState<EventGroup[]>([])
+  const [backups, setBackups] = useState<Backup[]>([])
   const [showForm, setShowForm] = useState(false)
   const [newName, setNewName] = useState('')
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    const refresh = () => {
+      setEvents(loadEvents())
+      setBackups(listBackups())
+    }
     setMounted(true)
-    setEvents(loadEvents())
+    refresh()
+    return subscribeEvents(refresh)
   }, [])
 
   const handleCreate = () => {
@@ -28,16 +45,26 @@ export default function HomePage() {
       payments: [],
     }
 
-    const updated = [...events, newEvent]
-    setEvents(updated)
-    saveEvents(updated)
+    const result = addEvent(newEvent)
+    if (!result.ok) {
+      alert(saveFailureMessage(result.reason))
+      return
+    }
+    setEvents(loadEvents())
     setNewName('')
     setShowForm(false)
   }
 
   const handleDelete = (id: string) => {
-    deleteEvent(id)
+    const result = deleteEvent(id)
+    if (!result.ok) alert(saveFailureMessage(result.reason))
     setEvents(loadEvents())
+  }
+
+  const handleDeleteBackups = () => {
+    if (!confirm('退避したデータを完全に削除しますか？元に戻せません。')) return
+    deleteBackups(backups)
+    setBackups(listBackups())
   }
 
   if (!mounted) {
@@ -69,6 +96,10 @@ export default function HomePage() {
       </div>
 
       <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+        {backups.length > 0 && (
+          <BackupNotice backups={backups} onDelete={handleDeleteBackups} />
+        )}
+
         {/* Create Form */}
         {showForm && (
           <div className="bg-gradient-to-br from-gray-800/80 to-gray-900/80 backdrop-blur-xl border border-gray-700/50 rounded-2xl p-5 space-y-4 animate-in">
@@ -77,7 +108,7 @@ export default function HomePage() {
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              onKeyDown={(e) => isSubmitEnter(e) && handleCreate()}
               placeholder="会の名前（例: 忘年会）"
               autoFocus
               className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
