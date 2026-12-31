@@ -9,25 +9,21 @@ type Props = {
 }
 
 export default function BackupNotice({ backups, onDelete }: Props) {
-    const handleDownload = () => {
-        downloadJson('roulette-pay-damaged-data.json', JSON.stringify(backups, null, 2))
-    }
-
     return (
-        <div role="alert" className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 space-y-3">
-            <p className="text-amber-200 text-sm">
+        <div role="alert" className="glass space-y-3 rounded-3xl p-5">
+            <p className="text-sm leading-relaxed">
+                <span aria-hidden="true">⚠️ </span>
                 一部のデータを読み込めなかったため、元の内容を退避しました。ファイルに保存しておくことをおすすめします。
             </p>
             <div className="flex gap-3">
-                <button
-                    onClick={onDelete}
-                    className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2.5 rounded-xl text-sm font-medium transition-all duration-200 active:scale-95"
-                >
+                <button onClick={onDelete} className="btn-glass flex-1 px-3 text-sm">
                     退避データを削除
                 </button>
                 <button
-                    onClick={handleDownload}
-                    className="flex-1 bg-amber-600 hover:bg-amber-500 text-white py-2.5 rounded-xl text-sm font-bold transition-all duration-200 active:scale-95"
+                    onClick={() =>
+                        downloadJson('roulette-pay-damaged-data.json', JSON.stringify(backups, null, 2))
+                    }
+                    className="btn-primary flex-1 px-3 text-sm"
                 >
                     ファイルに保存
                 </button>

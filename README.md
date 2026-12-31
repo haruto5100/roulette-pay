@@ -36,6 +36,7 @@ http://localhost:3000 で開きます。
 ## 構成
 
 - `app/` … 画面（`/`、`/event?id=…`、`/event/roulette?id=…`）
-- `components/` … 画面の部品
+- `components/` … 画面の部品（`components/ui/` は共通部品）
+- `app/globals.css` … ガラス調の見た目（`.glass`、`.btn-primary` など）
 - `lib/` … 保存、端数計算、当選判定などの処理
 - `tests/` … `lib/` の自動テスト

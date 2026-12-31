@@ -1,144 +1,122 @@
 'use client'
 
-import { useRef, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Member } from '@/types'
-import { memberColor } from '@/lib/colors'
 import { getWinnerIndex } from '@/lib/roulette'
 
 type Props = {
     members: Member[]
-    onResult: (member: Member) => void
-    spinning: boolean
-    onSpinEnd: () => void
+    colors: string[]          // membersと同じ並びの色
+    slicesPerMember: number   // 1人あたりの分割数
     durationMs: number        // 回転にかける時間
-    slicesPerMember?: number  // 1人あたりの分割数（デフォルト1）
+    spinning: boolean
+    skipped: boolean          // trueになったら、すぐに止める
+    onResult: (member: Member) => void
+}
+
+const GAP_COLOR = 'rgba(13, 11, 36, 0.75)'
+
+// 幅に収まらない名前は、末尾を…で省略する
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+    if (ctx.measureText(text).width <= maxWidth) return text
+    const chars = Array.from(text)
+    while (chars.length > 1 && ctx.measureText(`${chars.join('')}…`).width > maxWidth) chars.pop()
+    return `${chars.join('')}…`
 }
 
 export default function RouletteCanvas({
     members,
-    onResult,
-    spinning,
-    onSpinEnd,
+    colors,
+    slicesPerMember,
     durationMs,
-    slicesPerMember = 1,
+    spinning,
+    skipped,
+    onResult,
 }: Props) {
+    const frameRef = useRef<HTMLDivElement>(null)
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const rotationRef = useRef(0)
     const skipRef = useRef(false)
 
-    const draw = useCallback(
-        (currentRotation: number) => {
-            const canvas = canvasRef.current
-            if (!canvas) return
-            const ctx = canvas.getContext('2d')
-            if (!ctx) return
+    useEffect(() => {
+        skipRef.current = skipped
+    }, [skipped])
 
+    const draw = useCallback(
+        (rotation: number) => {
+            const canvas = canvasRef.current
+            const ctx = canvas?.getContext('2d')
+            if (!canvas || !ctx) return
+
+            const size = canvas.clientWidth
             const dpr = window.devicePixelRatio || 1
-            const displaySize = Math.min(canvas.parentElement?.clientWidth || 320, 360)
-            const pixelSize = Math.round(displaySize * dpr)
+            const pixelSize = Math.round(size * dpr)
             // サイズの再設定は重いので、変わったときだけ行う
             if (canvas.width !== pixelSize) {
-                canvas.style.width = `${displaySize}px`
-                canvas.style.height = `${displaySize}px`
                 canvas.width = pixelSize
                 canvas.height = pixelSize
             }
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+            ctx.clearRect(0, 0, size, size)
 
-            const cx = displaySize / 2
-            const cy = displaySize / 2
-            const radius = displaySize / 2 - 10
-
-            // 総分割数 = メンバー数 × 1人あたりの分割数
+            const center = size / 2
             const totalSlices = members.length * slicesPerMember
-            const sliceAngle = (2 * Math.PI) / totalSlices
+            const sliceAngle = (Math.PI * 2) / totalSlices
+            // 細い区画では文字が重ならない大きさにする
+            const fontSize = Math.max(9, Math.min(17, center * 0.7 * sliceAngle * 0.8))
 
-            ctx.clearRect(0, 0, displaySize, displaySize)
-
-            // Shadow
-            ctx.save()
-            ctx.beginPath()
-            ctx.arc(cx, cy, radius + 2, 0, Math.PI * 2)
-            ctx.shadowColor = 'rgba(139, 92, 246, 0.3)'
-            ctx.shadowBlur = 20
-            ctx.fillStyle = 'transparent'
-            ctx.fill()
-            ctx.restore()
-
-            // Draw slices - 交互に配置（青、橙、紫、青、橙、紫...）
             for (let i = 0; i < totalSlices; i++) {
-                // 交互に配置: i番目のスライスは (i % members.length) 番目のメンバー
+                // メンバー順に交互に並べる
                 const memberIndex = i % members.length
-                const member = members[memberIndex]
+                const startAngle = i * sliceAngle + rotation
 
-                const startAngle = i * sliceAngle + currentRotation
-                const endAngle = startAngle + sliceAngle
-
-                // Draw slice
                 ctx.beginPath()
-                ctx.moveTo(cx, cy)
-                ctx.arc(cx, cy, radius, startAngle, endAngle)
+                ctx.moveTo(center, center)
+                ctx.arc(center, center, center, startAngle, startAngle + sliceAngle)
                 ctx.closePath()
-                ctx.fillStyle = memberColor(memberIndex)
+                ctx.fillStyle = colors[memberIndex]
                 ctx.fill()
-                ctx.strokeStyle = 'rgba(0,0,0,0.3)'
+                ctx.strokeStyle = GAP_COLOR
                 ctx.lineWidth = 2
                 ctx.stroke()
 
-                // Draw text - 各メンバーの最初のスライスにのみ表示
-                // slicesPerMemberが3で3人なら、0,3,6番目に表示（各メンバーの最初）
-                const memberSliceCount = Math.floor(i / members.length) // このメンバーの何番目のスライスか
-                if (memberSliceCount === 0) {
-                    ctx.save()
-                    ctx.translate(cx, cy)
-                    ctx.rotate(startAngle + sliceAngle / 2)
-                    ctx.textAlign = 'center'
-                    ctx.textBaseline = 'middle'
-                    ctx.fillStyle = '#fff'
-                    ctx.font = `bold ${Math.max(12, Math.min(16, 200 / members.length))}px sans-serif`
-                    ctx.shadowColor = 'rgba(0,0,0,0.5)'
-                    ctx.shadowBlur = 3
-                    ctx.fillText(member.name, radius * 0.6, 0)
-                    ctx.restore()
-                }
+                ctx.save()
+                ctx.translate(center, center)
+                ctx.rotate(startAngle + sliceAngle / 2)
+                ctx.textAlign = 'right'
+                ctx.textBaseline = 'middle'
+                ctx.font = `bold ${fontSize}px sans-serif`
+                ctx.lineWidth = 3
+                ctx.lineJoin = 'round'
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'
+                ctx.fillStyle = '#fff'
+                const label = fitText(ctx, members[memberIndex].name, center * 0.62)
+                ctx.strokeText(label, center * 0.9, 0)
+                ctx.fillText(label, center * 0.9, 0)
+                ctx.restore()
             }
 
-            // Center circle
+            // ガラスの映り込み。盤面と一緒には回さない
+            const shine = ctx.createLinearGradient(0, 0, size * 0.6, size)
+            shine.addColorStop(0, 'rgba(255, 255, 255, 0.32)')
+            shine.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)')
+            shine.addColorStop(1, 'rgba(0, 0, 0, 0.14)')
             ctx.beginPath()
-            ctx.arc(cx, cy, 20, 0, Math.PI * 2)
-            const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, 20)
-            gradient.addColorStop(0, '#c084fc')
-            gradient.addColorStop(1, '#7c3aed')
-            ctx.fillStyle = gradient
+            ctx.arc(center, center, center, 0, Math.PI * 2)
+            ctx.fillStyle = shine
             ctx.fill()
-            ctx.strokeStyle = '#fff'
-            ctx.lineWidth = 3
-            ctx.stroke()
-
-            // Arrow pointer (top - pointing down)
-            ctx.beginPath()
-            ctx.moveTo(cx, 5)
-            ctx.lineTo(cx - 12, 0)
-            ctx.lineTo(cx + 12, 0)
-            ctx.closePath()
-            ctx.fillStyle = '#ef4444'
-            ctx.fill()
-            ctx.strokeStyle = '#fff'
-            ctx.lineWidth = 1
-            ctx.stroke()
-
-            // Arrow body
-            ctx.beginPath()
-            ctx.moveTo(cx, 0)
-            ctx.lineTo(cx, 18)
-            ctx.strokeStyle = '#ef4444'
-            ctx.lineWidth = 3
-            ctx.stroke()
         },
-        [members, slicesPerMember]
+        [members, colors, slicesPerMember]
     )
 
-    // Spin animation
+    // 初回と、画面サイズや表示内容が変わったときの描画
+    useEffect(() => {
+        const observer = new ResizeObserver(() => draw(rotationRef.current))
+        draw(rotationRef.current)
+        if (frameRef.current) observer.observe(frameRef.current)
+        return () => observer.disconnect()
+    }, [draw])
+
     useEffect(() => {
         if (!spinning) return
 
@@ -147,14 +125,13 @@ export default function RouletteCanvas({
         const baseRotation = rotationRef.current
         const startTime = performance.now()
         let frame = 0
-        skipRef.current = false
 
         const animate = (now: number) => {
             const progress = skipRef.current
                 ? 1
                 : Math.min(Math.max((now - startTime) / durationMs, 0), 1)
 
-            // Ease out quint — last few seconds get very slow
+            // 終わりに近づくほどゆっくりにする
             const eased = 1 - Math.pow(1 - progress, 5)
             rotationRef.current = baseRotation + totalRotation * eased
             draw(rotationRef.current)
@@ -162,10 +139,7 @@ export default function RouletteCanvas({
             if (progress < 1) {
                 frame = requestAnimationFrame(animate)
             } else {
-                onResult(
-                    members[getWinnerIndex(rotationRef.current, members.length, slicesPerMember)]
-                )
-                onSpinEnd()
+                onResult(members[getWinnerIndex(rotationRef.current, members.length, slicesPerMember)])
             }
         }
 
@@ -175,32 +149,31 @@ export default function RouletteCanvas({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [spinning])
 
-    // 初回と、画面サイズや表示内容が変わったときの描画
-    useEffect(() => {
-        const redraw = () => draw(rotationRef.current)
-        redraw()
-        window.addEventListener('resize', redraw)
-        return () => window.removeEventListener('resize', redraw)
-    }, [draw])
-
     return (
-        <div className="flex flex-col items-center gap-4">
+        <div
+            ref={frameRef}
+            className="glass relative mx-auto aspect-square w-[min(100%,21rem,46dvh)] rounded-full p-3"
+        >
             <canvas
                 ref={canvasRef}
                 role="img"
                 aria-label={`${members.map((m) => m.name).join('、')}のルーレット`}
-                className="max-w-full"
+                className="h-full w-full rounded-full"
             />
-            {spinning && (
-                <button
-                    onClick={() => {
-                        skipRef.current = true
-                    }}
-                    className="bg-gray-700 hover:bg-gray-600 text-white px-6 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 active:scale-95"
-                >
-                    スキップして結果を見る
-                </button>
-            )}
+            {/* 中心の軸 */}
+            <div
+                aria-hidden="true"
+                className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70 bg-gradient-to-br from-white to-violet-300 shadow-lg"
+            />
+            {/* 当たりを示す針 */}
+            <svg
+                aria-hidden="true"
+                viewBox="0 -2 32 42"
+                className="absolute -top-3 left-1/2 h-11 w-9 -translate-x-1/2 drop-shadow-[0_3px_5px_rgba(0,0,0,0.5)]"
+            >
+                <path d="M16 38L5 17a12.5 12.5 0 1122 0z" fill="#fff" />
+                <circle cx="16" cy="12" r="5" fill="#7c3aed" />
+            </svg>
         </div>
     )
 }

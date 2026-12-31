@@ -1,27 +1,30 @@
 'use client'
 
-import { Suspense, useState, useEffect } from 'react'
-import dynamic from 'next/dynamic'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { EventGroup } from '@/types'
-import { addMember, isNameTaken, removeMember, removePayment, renameMember, updatePayment } from '@/lib/event'
-import { roulettePath } from '@/lib/routes'
-import { saveFailureMessage, updateEvent } from '@/lib/storage'
-import { useStore } from '@/lib/useStore'
 import { v4 as uuidv4 } from 'uuid'
-import MemberList from '@/components/MemberList'
-import PaymentList from '@/components/PaymentList'
-import EditableName from '@/components/EditableName'
+import { EventGroup } from '@/types'
 import Loading from '@/components/Loading'
-import Link from 'next/link'
+import MemberList from '@/components/MemberList'
+import NameSheet from '@/components/NameSheet'
+import PaymentList from '@/components/PaymentList'
+import Statistics from '@/components/Statistics'
+import AppHeader from '@/components/ui/AppHeader'
+import { useFeedback } from '@/components/ui/Feedback'
+import Icon, { IconName } from '@/components/ui/Icon'
+import { addMember, removeMember, removePayment, renameMember, updatePayment } from '@/lib/event'
+import { yen } from '@/lib/format'
+import { roulettePath } from '@/lib/routes'
+import { deleteEvent, saveFailureMessage, updateEvent } from '@/lib/storage'
+import { useStore } from '@/lib/useStore'
 
-// グラフのライブラリが大きいため、統計を開くまで読み込まない
-const Statistics = dynamic(() => import('@/components/Statistics'), {
-    ssr: false,
-    loading: () => <p role="status" className="text-center py-8 text-gray-400">読み込み中...</p>,
-})
+type TabType = 'payments' | 'members' | 'stats'
 
-type TabType = 'members' | 'payments' | 'stats'
+const TABS: { key: TabType; label: string; icon: IconName }[] = [
+    { key: 'payments', label: '記録', icon: 'receipt' },
+    { key: 'members', label: 'メンバー', icon: 'members' },
+    { key: 'stats', label: 'ランキング', icon: 'ranking' },
+]
 
 export default function EventDetailPage() {
     return (
@@ -36,135 +39,131 @@ function EventDetail() {
     const eventId = useSearchParams().get('id') ?? ''
     const store = useStore()
     const event = store?.events.find((e) => e.id === eventId)
-    const [activeTab, setActiveTab] = useState<TabType>('members')
+    const { notify, confirm } = useFeedback()
+    const [selectedTab, setSelectedTab] = useState<TabType | null>(null)
+    const [showSettings, setShowSettings] = useState(false)
 
     const missing = store !== null && !event
     useEffect(() => {
         if (missing) router.replace('/')
     }, [missing, router])
 
-    const applyChange = (change: (latest: EventGroup) => EventGroup): boolean => {
-        const result = updateEvent(eventId, change)
-        if (!result.ok) {
-            alert(saveFailureMessage(result.reason))
-            return false
-        }
-        return true
-    }
-
-    const handleAddMember = (name: string) =>
-        applyChange((latest) => addMember(latest, { id: uuidv4(), name }))
-
-    const handleRemoveMember = (memberId: string) => {
-        applyChange((latest) => removeMember(latest, memberId))
-    }
-
-    const handleRenameMember = (memberId: string, name: string) => {
-        if (event && isNameTaken(event.members, name, memberId)) {
-            alert('同じ名前のメンバー（外した人を含む）が既に存在します')
-            return false
-        }
-        return applyChange((latest) => renameMember(latest, memberId, name))
-    }
-
-    const handleRenameEvent = (name: string) => applyChange((latest) => ({ ...latest, name }))
-
-    const handleUpdatePayment = (payment: EventGroup['payments'][number]) =>
-        applyChange((latest) => updatePayment(latest, payment))
-
-    const handleDeletePayment = (paymentId: string) => {
-        applyChange((latest) => removePayment(latest, paymentId))
-    }
-
     if (!event) return <Loading />
 
-    const activeMemberCount = event.members.filter((m) => !m.archived).length
+    const activeCount = event.members.filter((m) => !m.archived).length
+    const canSpin = activeCount >= 2
+    const total = event.payments.reduce((sum, p) => sum + p.totalAmount, 0)
+    // 選ぶまでは、次にすることがある画面を開いておく
+    const tab = selectedTab ?? (event.payments.length > 0 ? 'payments' : 'members')
 
-    const tabs: { key: TabType; label: string; icon: string }[] = [
-        { key: 'members', label: 'メンバー', icon: '👥' },
-        { key: 'payments', label: '支払い', icon: '💰' },
-        { key: 'stats', label: '統計', icon: '📊' },
-    ]
+    const applyChange = (change: (latest: EventGroup) => EventGroup): boolean => {
+        const result = updateEvent(eventId, change)
+        if (!result.ok) notify(saveFailureMessage(result.reason), 'error')
+        return result.ok
+    }
+
+    const handleSpin = () => {
+        if (canSpin) {
+            router.push(roulettePath(eventId))
+            return
+        }
+        setSelectedTab('members')
+        notify('メンバーを2人以上追加してください', 'error')
+    }
+
+    const handleRename = (name: string) => {
+        if (applyChange((latest) => ({ ...latest, name }))) setShowSettings(false)
+    }
+
+    const handleDelete = async () => {
+        const accepted = await confirm({
+            title: `「${event.name}」を削除しますか？`,
+            message: `メンバーと${event.payments.length}件の記録がすべて消え、元に戻せません。`,
+            action: '削除する',
+            danger: true,
+        })
+        if (!accepted) return
+        const result = deleteEvent(eventId)
+        if (!result.ok) {
+            notify(saveFailureMessage(result.reason), 'error')
+            return
+        }
+        notify('会を削除しました')
+    }
 
     return (
-        <div className="min-h-screen bg-gray-950">
-            {/* Header */}
-            <div className="sticky top-0 z-40 bg-gray-950/80 backdrop-blur-xl border-b border-gray-800/50">
-                <div className="max-w-lg mx-auto px-4 py-4">
-                    <div className="flex items-center gap-3 mb-3">
-                        <Link
-                            href="/"
-                            aria-label="会の一覧に戻る"
-                            className="text-gray-400 hover:text-white transition-colors p-1"
-                        >
-                            <svg aria-hidden="true" className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                            </svg>
-                        </Link>
-                        <div className="flex-1 min-w-0">
-                            <EditableName name={event.name} label="会の名前" onSave={handleRenameEvent}>
-                                <h1 className="text-lg font-bold text-white truncate">{event.name}</h1>
-                            </EditableName>
-                            <p className="text-xs text-gray-500">
-                                {activeMemberCount}人 · {event.payments.length}回の支払い
-                            </p>
-                        </div>
-                        {activeMemberCount >= 2 && (
-                            <Link
-                                href={roulettePath(eventId)}
-                                className="flex-shrink-0 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white px-4 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 active:scale-95 shadow-lg shadow-purple-500/25 flex items-center gap-1.5"
-                            >
-                                🎰 ルーレット
-                            </Link>
-                        )}
-                    </div>
+        <>
+            <AppHeader
+                title={event.name}
+                subtitle={`${activeCount}人・${event.payments.length}回・合計 ${yen(total)}`}
+                back={{ href: '/', label: '会の一覧に戻る' }}
+                action={
+                    <button aria-label="会の設定" onClick={() => setShowSettings(true)} className="btn-icon">
+                        <Icon name="more" className="h-5 w-5" />
+                    </button>
+                }
+            />
 
-                    {/* Tabs */}
-                    <div role="tablist" className="flex gap-1 bg-gray-800/50 rounded-xl p-1">
-                        {tabs.map((tab) => (
+            <main className="page pt-2">
+                <div key={tab} id="event-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="animate-in">
+                    {tab === 'payments' && (
+                        <PaymentList
+                            event={event}
+                            onUpdate={(payment) => applyChange((latest) => updatePayment(latest, payment))}
+                            onDelete={(id) => applyChange((latest) => removePayment(latest, id))}
+                        />
+                    )}
+                    {tab === 'members' && (
+                        <MemberList
+                            event={event}
+                            onAdd={(name) => applyChange((latest) => addMember(latest, { id: uuidv4(), name }))}
+                            onRemove={(id) => applyChange((latest) => removeMember(latest, id))}
+                            onRename={(id, name) => applyChange((latest) => renameMember(latest, id, name))}
+                        />
+                    )}
+                    {tab === 'stats' && <Statistics event={event} />}
+                </div>
+            </main>
+
+            <div className="dock">
+                <div className="glass-strong flex items-center gap-1 rounded-[28px] p-2">
+                    <div role="tablist" aria-label="表示の切り替え" className="flex flex-1">
+                        {TABS.map(({ key, label, icon }) => (
                             <button
-                                key={tab.key}
+                                key={key}
+                                id={`tab-${key}`}
                                 role="tab"
-                                aria-selected={activeTab === tab.key}
-                                onClick={() => setActiveTab(tab.key)}
-                                className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === tab.key
-                                    ? 'bg-gray-700 text-white shadow-sm'
-                                    : 'text-gray-500 hover:text-gray-300'
-                                    }`}
+                                aria-selected={tab === key}
+                                aria-controls="event-panel"
+                                onClick={() => setSelectedTab(key)}
+                                className={`flex min-h-[52px] flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-2xl px-1 text-[11px] font-medium transition ${tab === key ? 'bg-white/20 text-white' : 'text-white/75'}`}
                             >
-                                <span className="mr-1">{tab.icon}</span>
-                                {tab.label}
+                                <Icon name={icon} className="h-5 w-5" />
+                                {label}
                             </button>
                         ))}
                     </div>
+                    <button
+                        onClick={handleSpin}
+                        className={`${canSpin ? 'btn-primary' : 'btn-glass'} min-h-[52px] flex-shrink-0 px-4 min-[360px]:px-5`}
+                    >
+                        <Icon name="wheel" />
+                        回す
+                    </button>
                 </div>
             </div>
 
-            <div className="max-w-lg mx-auto px-4 py-6">
-                {activeTab === 'members' && (
-                    <MemberList
-                        members={event.members}
-                        payments={event.payments}
-                        onAdd={handleAddMember}
-                        onRemove={handleRemoveMember}
-                        onRename={handleRenameMember}
-                    />
-                )}
-                {activeTab === 'payments' && (
-                    <PaymentList
-                        payments={event.payments}
-                        members={event.members}
-                        onUpdate={handleUpdatePayment}
-                        onDelete={handleDeletePayment}
-                    />
-                )}
-                {activeTab === 'stats' && (
-                    <Statistics
-                        payments={event.payments}
-                        members={event.members}
-                    />
-                )}
-            </div>
-        </div>
+            {showSettings && (
+                <NameSheet
+                    title="会の設定"
+                    label="会の名前"
+                    initial={event.name}
+                    submitLabel="保存する"
+                    onSubmit={handleRename}
+                    onClose={() => setShowSettings(false)}
+                    danger={{ label: 'この会を削除', onClick: handleDelete }}
+                />
+            )}
+        </>
     )
 }

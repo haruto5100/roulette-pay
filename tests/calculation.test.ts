@@ -25,7 +25,12 @@ describe('parseAmount', () => {
         expect(parseAmount('3001')).toBe(3001)
     })
 
-    it.each(['', '0', '-5', '1e5', '100.9', 'abc', '99999999999999999'])('"%s"を拒否する', (input) => {
+    it('全角の数字とカンマ区切りを読み替える', () => {
+        expect(parseAmount('３００１')).toBe(3001)
+        expect(parseAmount('12,300')).toBe(12300)
+    })
+
+    it.each(['', '0', '-5', '1e5', '100.9', 'abc', '1,5', '99999999999999999'])('"%s"を拒否する', (input) => {
         expect(parseAmount(input)).toBeNull()
     })
 })

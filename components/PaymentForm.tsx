@@ -1,166 +1,120 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { Member, Payment, PaymentShare } from '@/types'
+import { v4 as uuidv4 } from 'uuid'
+import { Member, Payment } from '@/types'
 import { calculateShares, parseAmount } from '@/lib/calculation'
 import { toLocalDateString } from '@/lib/date'
-import { v4 as uuidv4 } from 'uuid'
+import { yen } from '@/lib/format'
+import { blockComposingEnter } from '@/lib/keyboard'
 
 type Props = {
-    selectedMembers: Member[]     // ルーレットで選ばれたメンバー（1人以上）
-    lastStoppedMember: Member     // 最後にルーレットで当たった人（端数負担）
-    initial?: Payment             // 編集する記録（新規ならなし）
+    payers: Member[]    // 支払う人（1人以上）。最後の人が端数を負担する
+    initial?: Payment   // 編集する記録（新規ならなし）
     onSave: (payment: Payment) => void
-    onCancel: () => void
 }
 
-export default function PaymentForm({
-    selectedMembers,
-    lastStoppedMember,
-    initial,
-    onSave,
-    onCancel,
-}: Props) {
+export default function PaymentForm({ payers, initial, onSave }: Props) {
     const id = useId()
     const [amount, setAmount] = useState(initial ? String(initial.totalAmount) : '')
     const [memo, setMemo] = useState(initial?.memo ?? '')
     const [date, setDate] = useState(() => initial?.date ?? toLocalDateString(new Date()))
     const [error, setError] = useState('')
 
-    const handleSave = () => {
-        setError('')
+    const total = parseAmount(amount)
+    const shares = total === null ? null : calculateShares(total, payers, payers[payers.length - 1].id)
 
-        const numAmount = parseAmount(amount)
-        if (numAmount === null) {
-            setError('正しい金額を入力してください（1円以上の整数）')
+    const handleSave = () => {
+        if (total === null || !shares) {
+            setError('金額は1円以上の整数で入力してください')
             return
         }
-
         if (!date) {
             setError('日付を入力してください')
             return
         }
-
-        const shares: PaymentShare[] = calculateShares(
-            numAmount,
-            selectedMembers,
-            lastStoppedMember.id
-        )
-
-        const payment: Payment = {
-            id: initial?.id ?? uuidv4(),
-            totalAmount: numAmount,
-            memo: memo.trim(),
-            date,
-            shares,
-        }
-
-        onSave(payment)
+        setError('')
+        onSave({ id: initial?.id ?? uuidv4(), totalAmount: total, memo: memo.trim(), date, shares })
     }
 
-    const isSinglePayer = selectedMembers.length === 1
-
     return (
-        <div className="space-y-4">
+        <form
+            noValidate
+            onKeyDown={blockComposingEnter}
+            onSubmit={(e) => {
+                e.preventDefault()
+                handleSave()
+            }}
+            className="space-y-4"
+        >
             <div>
-                <label htmlFor={`${id}-amount`} className="block text-sm font-medium text-gray-400 mb-1.5">
-                    合計金額
-                </label>
+                <label htmlFor={`${id}-amount`} className="label">合計金額</label>
                 <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-medium">
-                        ¥
-                    </span>
+                    <span aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-white/70">¥</span>
                     <input
                         id={`${id}-amount`}
-                        type="number"
+                        type="text"
                         inputMode="numeric"
+                        autoComplete="off"
+                        data-autofocus={initial ? undefined : true}
                         value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
+                        onChange={(e) => {
+                            setAmount(e.target.value)
+                            setError('')
+                        }}
                         placeholder="0"
-                        className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl pl-8 pr-4 py-3.5 text-white text-xl font-bold placeholder-gray-600 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
+                        aria-invalid={error !== ''}
+                        aria-describedby={error ? `${id}-error` : undefined}
+                        className="field py-4 pl-11 text-3xl font-bold"
                     />
                 </div>
             </div>
 
-            <div>
-                <label htmlFor={`${id}-memo`} className="block text-sm font-medium text-gray-400 mb-1.5">
-                    メモ
-                </label>
-                <input
-                    id={`${id}-memo`}
-                    type="text"
-                    value={memo}
-                    onChange={(e) => setMemo(e.target.value)}
-                    placeholder="例: ランチ、飲み会"
-                    className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
-                />
-            </div>
-
-            <div>
-                <label htmlFor={`${id}-date`} className="block text-sm font-medium text-gray-400 mb-1.5">
-                    日付
-                </label>
-                <input
-                    id={`${id}-date`}
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl px-4 py-3 text-white [color-scheme:dark] focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
-                />
-            </div>
-
-            {/* 支払者表示 */}
-            <div className="bg-purple-500/10 border border-purple-500/30 rounded-xl p-4 space-y-2">
-                <p className="text-purple-300 text-sm font-medium">
-                    {isSinglePayer ? '🎯 支払者' : `🎯 支払者 (${selectedMembers.length}人で割り勘)`}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                    {selectedMembers.map((m) => (
-                        <span
-                            key={m.id}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium ${m.id === lastStoppedMember.id
-                                ? 'bg-purple-600/30 text-purple-200 border border-purple-500/40'
-                                : 'bg-gray-700/50 text-gray-300'
-                                }`}
-                        >
-                            {m.name}
-                            {!isSinglePayer && m.id === lastStoppedMember.id && (
-                                <span className="text-xs text-purple-400">+端数</span>
-                            )}
+            <ul aria-label="支払う人" className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-black/20 px-4">
+                {payers.map((payer, i) => (
+                    <li key={payer.id} className="flex min-h-[44px] items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate font-medium">{payer.name}</span>
+                        <span className="flex-shrink-0 text-white/80">
+                            {payers.length > 1 && i === payers.length - 1 && '端数込み '}
+                            <span className="font-semibold text-white">{shares ? yen(shares[i].amount) : '—'}</span>
                         </span>
-                    ))}
+                    </li>
+                ))}
+            </ul>
+
+            <div className="grid grid-cols-2 gap-3">
+                <div className="min-w-0">
+                    <label htmlFor={`${id}-memo`} className="label">メモ（任意）</label>
+                    <input
+                        id={`${id}-memo`}
+                        type="text"
+                        value={memo}
+                        onChange={(e) => setMemo(e.target.value)}
+                        placeholder="例: 1次会"
+                        className="field"
+                    />
                 </div>
-                {isSinglePayer ? (
-                    <p className="text-gray-400 text-xs">
-                        全額このメンバーが支払います
-                    </p>
-                ) : (
-                    <p className="text-gray-400 text-xs">
-                        端数は最後に当選した {lastStoppedMember.name} に加算されます
-                    </p>
-                )}
+                <div className="min-w-0">
+                    <label htmlFor={`${id}-date`} className="label">日付</label>
+                    <input
+                        id={`${id}-date`}
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                        className="field min-h-[50px] appearance-none px-3 [color-scheme:dark]"
+                    />
+                </div>
             </div>
 
             {error && (
-                <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl p-3">
-                    <p className="text-red-400 text-sm">{error}</p>
-                </div>
+                <p id={`${id}-error`} role="alert" className="rounded-2xl border border-rose-300/40 bg-rose-500/20 px-4 py-3 text-sm text-rose-100">
+                    {error}
+                </p>
             )}
 
-            <div className="flex gap-3">
-                <button
-                    onClick={onCancel}
-                    className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-3.5 rounded-xl font-medium transition-all duration-200 active:scale-95"
-                >
-                    キャンセル
-                </button>
-                <button
-                    onClick={handleSave}
-                    className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white py-3.5 rounded-xl font-bold transition-all duration-200 active:scale-95 shadow-lg shadow-purple-500/25"
-                >
-                    {initial ? '保存する' : '記録する'}
-                </button>
-            </div>
-        </div>
+            <button type="submit" className="btn-primary w-full">
+                {initial ? '保存する' : '記録する'}
+            </button>
+        </form>
     )
 }

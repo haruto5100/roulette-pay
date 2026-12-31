@@ -1,114 +1,103 @@
 'use client'
 
 import { useState } from 'react'
+import { EventGroup, Payment } from '@/types'
 import PaymentForm from '@/components/PaymentForm'
-import { Payment, Member } from '@/types'
+import { useFeedback } from '@/components/ui/Feedback'
+import Icon from '@/components/ui/Icon'
+import Sheet from '@/components/ui/Sheet'
+import { formatDate, yen } from '@/lib/format'
 
 type Props = {
-    payments: Payment[]
-    members: Member[]
-    onUpdate: (payment: Payment) => boolean // 保存できたらtrue
-    onDelete: (paymentId: string) => void
+    event: EventGroup
+    // どちらも、保存できたらtrueを返す
+    onUpdate: (payment: Payment) => boolean
+    onDelete: (paymentId: string) => boolean
 }
 
-export default function PaymentList({ payments, members, onUpdate, onDelete }: Props) {
-    const [editingId, setEditingId] = useState<string | null>(null)
-    const getMemberName = (id: string) => {
-        return members.find((m) => m.id === id)?.name || '不明'
+export default function PaymentList({ event, onUpdate, onDelete }: Props) {
+    const { notify, confirm } = useFeedback()
+    const [editing, setEditing] = useState<Payment | null>(null)
+    const { payments } = event
+
+    const memberName = (id: string) => event.members.find((m) => m.id === id)?.name ?? '不明'
+
+    const handleDelete = async (payment: Payment) => {
+        const accepted = await confirm({
+            title: 'この記録を削除しますか？',
+            message: `${payment.memo || 'メモなし'}（${yen(payment.totalAmount)}）\n元に戻せません。`,
+            action: '削除する',
+            danger: true,
+        })
+        if (accepted && onDelete(payment.id)) {
+            setEditing(null)
+            notify('記録を削除しました')
+        }
     }
 
     if (payments.length === 0) {
         return (
-            <div className="text-center py-8 text-gray-500">
-                <svg aria-hidden="true" className="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                <p>まだ支払い記録がありません</p>
+            <div className="glass rounded-[28px] px-6 py-10 text-center">
+                <Icon name="receipt" className="mx-auto h-10 w-10 text-white/60" />
+                <p className="mt-3 font-medium">まだ支払いの記録がありません</p>
+                <p className="mt-1 text-sm text-white/75">下の「回す」から、支払う人を決めましょう</p>
             </div>
         )
     }
 
     return (
-        <div className="space-y-3">
-            <h3 className="text-base font-semibold text-gray-300 flex items-center gap-2">
-                <svg aria-hidden="true" className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                支払い履歴 ({payments.length}件)
-            </h3>
-
-            {[...payments].reverse().map((payment) => {
-                if (payment.id === editingId && payment.shares.length > 0) {
-                    // 保存順の最後が、最後に当選して端数を負担した人
-                    const payers = payment.shares.map((s) => ({
-                        id: s.memberId,
-                        name: getMemberName(s.memberId),
-                    }))
-                    return (
-                        <div key={payment.id} className="bg-gray-800/40 border border-purple-500/40 rounded-xl p-4">
-                            <PaymentForm
-                                initial={payment}
-                                selectedMembers={payers}
-                                lastStoppedMember={payers[payers.length - 1]}
-                                onSave={(updated) => {
-                                    if (onUpdate(updated)) setEditingId(null)
-                                }}
-                                onCancel={() => setEditingId(null)}
-                            />
-                        </div>
-                    )
-                }
-
-                return (
-                <div
-                    key={payment.id}
-                    className="bg-gray-800/40 border border-gray-700/30 rounded-xl p-4 space-y-3"
-                >
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <p className="text-white font-bold text-lg">
-                                ¥{payment.totalAmount.toLocaleString()}
-                            </p>
-                            <p className="text-gray-400 text-sm">{payment.memo || 'メモなし'}</p>
-                            <p className="text-gray-500 text-xs mt-1">{payment.date}</p>
-                        </div>
-                        <div className="flex flex-shrink-0 items-center gap-2">
+        <>
+            <ul className="space-y-3">
+                {[...payments].reverse().map((payment) => (
+                    <li key={payment.id}>
                         <button
-                            aria-label={`¥${payment.totalAmount.toLocaleString()}の記録を編集`}
-                            onClick={() => setEditingId(payment.id)}
-                            className="text-gray-400 hover:text-purple-300 transition-colors text-sm p-1"
+                            aria-label={`${payment.memo || 'メモなし'} ${yen(payment.totalAmount)} を編集`}
+                            onClick={() => setEditing(payment)}
+                            className="glass w-full rounded-3xl p-4 text-left transition active:scale-[0.98]"
                         >
-                            編集
-                        </button>
-                        <button
-                            aria-label={`¥${payment.totalAmount.toLocaleString()}の記録を削除`}
-                            onClick={() => {
-                                if (confirm('この支払い記録を削除しますか？')) {
-                                    onDelete(payment.id)
-                                }
-                            }}
-                            className="text-gray-500 hover:text-red-400 transition-colors p-1"
-                        >
-                            <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                        </button>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        {payment.shares.map((share) => (
-                            <span
-                                key={share.memberId}
-                                className="inline-flex items-center gap-1 bg-gray-700/50 text-gray-300 text-sm px-3 py-1 rounded-lg"
-                            >
-                                <span>{getMemberName(share.memberId)}</span>
-                                <span className="text-purple-400 font-semibold">¥{share.amount.toLocaleString()}</span>
+                            <span className="flex items-start justify-between gap-3">
+                                <span className="min-w-0">
+                                    <span className="block truncate font-semibold">{payment.memo || 'メモなし'}</span>
+                                    <span className="block text-xs text-white/70">{formatDate(payment.date)}</span>
+                                </span>
+                                <span className="flex-shrink-0 text-xl font-bold">{yen(payment.totalAmount)}</span>
                             </span>
-                        ))}
-                    </div>
-                </div>
-                )
-            })}
-        </div>
+                            <span className="mt-3 flex flex-wrap gap-2">
+                                {payment.shares.map((share) => (
+                                    <span
+                                        key={share.memberId}
+                                        className="max-w-full truncate rounded-full border border-white/15 bg-black/20 px-3 py-1 text-xs"
+                                    >
+                                        {memberName(share.memberId)}
+                                        {payment.shares.length > 1 && ` ${yen(share.amount)}`}
+                                    </span>
+                                ))}
+                            </span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+
+            {editing && (
+                <Sheet title="記録の編集" onClose={() => setEditing(null)}>
+                    {editing.shares.length > 0 && (
+                        <PaymentForm
+                            initial={editing}
+                            // 保存順の最後が、最後に当選して端数を負担した人
+                            payers={editing.shares.map((s) => ({ id: s.memberId, name: memberName(s.memberId) }))}
+                            onSave={(updated) => {
+                                if (!onUpdate(updated)) return
+                                setEditing(null)
+                                notify('保存しました')
+                            }}
+                        />
+                    )}
+                    <button onClick={() => handleDelete(editing)} className="btn-danger mt-3 w-full">
+                        <Icon name="trash" className="h-5 w-5" />
+                        この記録を削除
+                    </button>
+                </Sheet>
+            )}
+        </>
     )
 }

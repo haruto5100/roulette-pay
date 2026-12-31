@@ -3,91 +3,196 @@
 @tailwind utilities;
 
 :root {
-  --background: #030712;
-  --foreground: #f9fafb;
+  --background: #0d0b24;
+  --foreground: #f8fafc;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-html {
-  -webkit-tap-highlight-color: transparent;
-}
-
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
-    'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
-  min-height: 100vh;
-  min-height: 100dvh;
-  overflow-x: hidden;
-}
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 4px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.3);
-  border-radius: 2px;
-}
-
-/* Animation keyframes */
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    background: var(--background);
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  body {
+    color: var(--foreground);
+    font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
+      'Hiragino Sans', 'Noto Sans JP', 'Segoe UI', sans-serif;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  /* ガラス越しに見える背景の光。スクロールで再描画しないよう固定の層に置く */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(60% 40% at 8% 6%, rgba(139, 92, 246, 0.5), transparent 70%),
+      radial-gradient(55% 38% at 100% 28%, rgba(34, 211, 238, 0.36), transparent 70%),
+      radial-gradient(60% 40% at 0% 66%, rgba(236, 72, 153, 0.34), transparent 70%),
+      radial-gradient(70% 45% at 95% 100%, rgba(79, 70, 229, 0.6), transparent 70%),
+      var(--background);
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid #67e8f9;
+    outline-offset: 2px;
+  }
+
+  button {
+    touch-action: manipulation;
   }
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
+@layer components {
+  /* 面: glass < glass-strong の順に濃い */
+  .glass {
+    background: linear-gradient(140deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 10px 30px rgba(5, 3, 25, 0.3);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
   }
 
-  100% {
-    background-position: 200% 0;
+  .glass-strong {
+    background: linear-gradient(160deg, rgba(58, 50, 112, 0.72), rgba(24, 20, 60, 0.78));
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 16px 48px rgba(5, 3, 25, 0.5);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    backdrop-filter: blur(28px) saturate(160%);
+  }
+
+  /* ガラスの上に置く部品。重ねてぼかすと重いので、半透明の塗りだけにする */
+  .btn {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl px-5 text-base font-semibold transition active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100;
+  }
+
+  .btn-primary {
+    @apply btn text-white;
+    background: linear-gradient(135deg, #7c3aed, #4f46e5);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 8px 24px rgba(109, 40, 217, 0.45);
+  }
+
+  .btn-glass {
+    @apply btn border border-white/20 bg-white/10 text-white hover:bg-white/[0.16];
+  }
+
+  .btn-danger {
+    @apply btn border border-rose-300/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30;
+  }
+
+  .btn-icon {
+    @apply inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition hover:bg-white/[0.16] active:scale-95 disabled:opacity-35;
+  }
+
+  .field {
+    @apply w-full min-w-0 rounded-2xl border border-white/20 bg-black/25 px-4 py-3 text-base text-white placeholder-white/50 transition focus:border-cyan-300/70 focus:outline-none focus:ring-2 focus:ring-cyan-300/30;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-white/80;
+  }
+
+  /* 選択肢を並べる切り替え */
+  .segments {
+    @apply flex gap-1 rounded-2xl border border-white/10 bg-black/25 p-1;
+  }
+
+  .segment {
+    @apply min-h-[44px] flex-1 rounded-xl px-2 text-sm font-medium text-white/75 transition;
+  }
+
+  .segment[aria-pressed='true'] {
+    @apply bg-white/20 text-white;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+
+  /* 画面下に固定する操作エリア */
+  .dock {
+    @apply fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg px-4;
+    padding-bottom: max(1rem, var(--safe-bottom));
+  }
+
+  .page {
+    @apply mx-auto max-w-lg px-4;
+    padding-bottom: calc(7.5rem + var(--safe-bottom));
+  }
+
+  .sheet {
+    @apply fixed inset-x-0 bottom-0 top-auto m-0 mx-auto w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] p-0 text-white;
+    max-height: 90dvh;
+    animation: sheet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .sheet::backdrop {
+    background: rgba(8, 5, 30, 0.55);
+    animation: fade-in 0.2s ease-out;
+  }
+
+  .toast {
+    @apply fixed inset-x-0 bottom-auto m-0 mx-auto w-max rounded-2xl px-5 py-3 text-sm font-medium text-white;
+    top: calc(0.75rem + var(--safe-top));
+    max-width: calc(100vw - 2rem);
+    animation: toast-in 0.25s ease-out;
   }
 }
 
 .animate-in {
-  animation: fadeInUp 0.3s ease-out;
+  animation: rise-in 0.3s ease-out;
 }
 
-/* Number input - hide spinners on mobile */
-input[type='number']::-webkit-inner-spin-button,
-input[type='number']::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px); }
 }
 
-input[type='number'] {
-  -moz-appearance: textfield;
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
 }
 
-/* Safe area padding for mobile */
-@supports (padding-bottom: env(safe-area-inset-bottom)) {
-  body {
-    padding-bottom: env(safe-area-inset-bottom);
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-12px); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* ぼかせない環境や、透明を減らす設定では、読みやすさを優先して不透明にする */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: #2a2553; }
+  .glass-strong { background: #221d49; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
+
+  .glass { background: #2a2553; }
+  .glass-strong { background: #221d49; }
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

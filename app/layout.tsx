@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import ServiceWorker from "@/components/ServiceWorker";
+import FeedbackProvider from "@/components/ui/Feedback";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -22,9 +23,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#030712",
+  themeColor: "#0d0b24",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({
@@ -35,9 +38,9 @@ export default function RootLayout({
   return (
     <html lang="ja">
       <body
-        className={`${geistSans.variable} antialiased bg-gray-950 text-white`}
+        className={`${geistSans.variable} antialiased`}
       >
-        {children}
+        <FeedbackProvider>{children}</FeedbackProvider>
         <ServiceWorker />
       </body>
     </html>
