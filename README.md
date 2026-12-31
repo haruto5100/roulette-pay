@@ -40,5 +40,6 @@ http://localhost:3000 で開きます。
 - `components/` … 画面の部品（`components/ui/` は共通部品）
 - `app/globals.css` … ガラス調の見た目（`.glass`、`.btn-primary` など）と配色テーマ。
   テーマを増やすときは、ここに色を、`lib/theme.ts` に名前を追加する
+- `assets/` … アイコンの元の絵（SVG）。変えたら `public/icon-*.png` と `app/favicon.ico` を書き出し直す
 - `lib/` … 保存、端数計算、当選判定などの処理
 - `tests/` … `lib/` の自動テスト
